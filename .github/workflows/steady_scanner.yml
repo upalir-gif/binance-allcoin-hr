@@ -1,0 +1,32 @@
+name: Steady 1H Scanner
+
+on:
+  schedule:
+    - cron: "15 1-17 * * *"   # Runs hourly inside your ~06:45-22:45 Asia/Colombo window
+  workflow_dispatch: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Restore cooldown state
+        uses: actions/cache@v4
+        with:
+          path: .cache/steady_sent_signals.json
+          key: steady-cd-${{ github.run_id }}
+          restore-keys: |
+            steady-cd-
+      - name: Run steady scanner
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MIN_QUOTE_VOL_24H: "100000000"
+          MIN_ABS_MOVE_24H: "2.0"
+          MAX_ABS_MOVE_24H: "8.0"
+          COOLDOWN_HOURS: "6"
+          RR_RATIO: "1.8"
+        run: python steady_scanner.py
