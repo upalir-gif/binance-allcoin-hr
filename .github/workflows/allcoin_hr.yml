@@ -1,0 +1,29 @@
+name: AllCoin High-Risk Scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0,4,8,12,16 * * *"
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install requests only
+        run: pip install requests
+
+      - name: Run unfiltered high-risk scan
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MAX_SCAN_SYMBOLS: "250"
+        run: python hr_scanner.py
