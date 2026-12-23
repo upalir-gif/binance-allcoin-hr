@@ -8,16 +8,18 @@ from pathlib import Path
 
 VISION_BASE = "https://data-api.binance.vision"
 
-# Steady-coin filters (override via GitHub Actions env vars if desired)
+# Steady-coin filters (override via GitHub Actions env vars)
 MIN_QUOTE_VOL_24H = float(os.getenv("MIN_QUOTE_VOL_24H", "100000000"))  # $100M+
 MIN_ABS_MOVE_24H = float(os.getenv("MIN_ABS_MOVE_24H", "2.0"))
 MAX_ABS_MOVE_24H = float(os.getenv("MAX_ABS_MOVE_24H", "8.0"))
 MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "60"))
 TOP_N_OUTPUT = int(os.getenv("TOP_N_OUTPUT", "3"))
+MIN_SCORE = float(os.getenv("MIN_SCORE", "90.0"))
+SEND_EMPTY_REPORT = os.getenv("SEND_EMPTY_REPORT", "false").lower() == "true"
 COOLDOWN_HOURS = float(os.getenv("COOLDOWN_HOURS", "6"))
 RR_RATIO = float(os.getenv("RR_RATIO", "1.8"))
 
-# Optional anchor/watch symbols to prioritize if they pass filters
+# Anchor/watch symbols prioritized if they pass filters
 PREFERRED_SYMBOLS = {
     s.strip().upper()
     for s in os.getenv(
@@ -188,6 +190,10 @@ def score_symbol_1h(symbol: str, pct_24h: float, vol_24h: float, klines: list):
 
     score = round(trend_score + pullback_score + move_score + vol_score + pref_bonus, 1)
 
+    # Strict > 90 gate (only alerts strictly above MIN_SCORE)
+    if score <= MIN_SCORE:
+        return None
+
     # ATR-based stop-loss (buffered for wicks) + RR target
     sl_pct = max(1.2, min(4.5, atr_pct * 1.4)) / 100.0
     if side == "LONG":
@@ -263,17 +269,17 @@ def main() -> None:
 
     if not top:
         msg = (
-            f"[STEADY_1H] No fresh steady setups "
-            f"(vol>=${MIN_QUOTE_VOL_24H/1e6:.0f}M, 24h {MIN_ABS_MOVE_24H:g}-{MAX_ABS_MOVE_24H:g}%, "
-            f"cd {COOLDOWN_HOURS:g}h)"
+            f"[STEADY_1H] No signals with Score > {MIN_SCORE:g} "
+            f"(checked {len(candidates)} pairs, cd {COOLDOWN_HOURS:g}h)"
         )
         print(msg)
-        send_telegram(msg)
+        if SEND_EMPTY_REPORT:
+            send_telegram(msg)
         save_state(STATE_FILE, state)
         return
 
     lines = [
-        f"[STEADY_1H] Top {len(top)} (vol>=${MIN_QUOTE_VOL_24H/1e6:.0f}M, 1:1.8+)"
+        f"[STEADY_1H] Score > {MIN_SCORE:g} | Top {len(top)} (vol>=${MIN_QUOTE_VOL_24H/1e6:.0f}M, 1:{RR_RATIO:g})"
     ]
     for s in top:
         lines.append(
